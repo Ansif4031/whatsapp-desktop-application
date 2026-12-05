@@ -686,7 +686,7 @@ function createMainWindow() {
   );
 
   mainWindow.loadFile(path.join(__dirname, 'toolbar.html'));
-  lockView.loadFile(path.join(__dirname, 'lock.html'));
+  lockView.webContents.loadFile(path.join(__dirname, 'lock.html'));
   waWebContents.loadURL(WHATSAPP_URL, { userAgent: app.userAgentFallback });
   updateLockUI();
 }
