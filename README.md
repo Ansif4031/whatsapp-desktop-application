@@ -6,6 +6,7 @@ A lightweight standalone desktop wrapper for WhatsApp Web built with Node.js and
 
 - **Native app window**: 1280x800 default size (800x600 minimum), hidden menu bar, compact top Back/Forward navigation bar (auto-hidden in fullscreen), custom WhatsApp icon, and persistent window bounds/maximized state stored in Electron `userData`.
 - **Persistent login & settings**: Uses the `persist:whatsapp` session partition with automatic cookie store flushing (`cookies.flushStore()`) on changes and exit so your WhatsApp Web session stays linked across restarts.
+- **App password lock**: Prompts you to set a password upon logging in, requires that password (or logging out) on every subsequent launch while logged in, and skips the password prompt when on the QR login screen.
 - **Navigation & popup control**: Keeps `web.whatsapp.com` inside the app, opens external links in your default browser, and blocks unwanted popups.
 - **Keyboard shortcuts**:
   - `F11`: Toggle fullscreen

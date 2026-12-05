@@ -9,6 +9,7 @@ const {
   session,
   shell,
 } = require('electron');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { fileURLToPath } = require('url');
@@ -25,6 +26,7 @@ const MIN_WIDTH = 800;
 const MIN_HEIGHT = 600;
 const TOOLBAR_HEIGHT = 36;
 const WINDOW_STATE_FILE = 'window-state.json';
+const LOCK_STATE_FILE = 'lock-state.json';
 
 // Ensure only a single instance of the application can run at a time.
 const gotTheLock = app.requestSingleInstanceLock();
@@ -34,9 +36,14 @@ if (!gotTheLock) {
 
 let mainWindow = null;
 let whatsappView = null;
+let lockView = null;
 let isHtmlFullscreen = false;
 let isFlushingBeforeQuit = false;
 let lastAttemptedUrl = WHATSAPP_URL;
+let lockState = { isLoggedIn: false, passwordHash: null };
+let isUnlockedThisRun = false;
+let isCheckingAuth = false;
+let authCheckTimer = null;
 
 /**
  * Resolve the platform-appropriate icon path from /assets.
@@ -52,6 +59,64 @@ function getAppIconPath() {
 
 function getWindowStatePath() {
   return path.join(app.getPath('userData'), WINDOW_STATE_FILE);
+}
+
+function getLockStatePath() {
+  return path.join(app.getPath('userData'), LOCK_STATE_FILE);
+}
+
+function loadLockState() {
+  try {
+    const raw = fs.readFileSync(getLockStatePath(), 'utf8');
+    const parsed = JSON.parse(raw);
+    return {
+      isLoggedIn: Boolean(parsed.isLoggedIn),
+      passwordHash: typeof parsed.passwordHash === 'string' && parsed.passwordHash ? parsed.passwordHash : null,
+    };
+  } catch {
+    return { isLoggedIn: false, passwordHash: null };
+  }
+}
+
+function saveLockState() {
+  try {
+    fs.mkdirSync(app.getPath('userData'), { recursive: true });
+    fs.writeFileSync(getLockStatePath(), JSON.stringify(lockState, null, 2), {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+  } catch (err) {
+    console.error('Failed to save lock state:', err);
+  }
+}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+function verifyPasswordHash(password, stored) {
+  if (typeof stored !== 'string' || !stored.includes(':')) return false;
+  const [salt, expectedHex] = stored.split(':');
+  if (!salt || !expectedHex) return false;
+  try {
+    const derived = crypto.scryptSync(password, salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function getActiveLockMode() {
+  if (!lockState.isLoggedIn || isUnlockedThisRun) return null;
+  return lockState.passwordHash ? 'unlock' : 'set-password';
+}
+
+function isAppLocked() {
+  return getActiveLockMode() !== null;
 }
 
 /**
@@ -148,7 +213,8 @@ function isInternalAppUrl(urlString) {
       const targetPath = path.resolve(fileURLToPath(parsed));
       return (
         targetPath === path.resolve(path.join(__dirname, 'offline.html')) ||
-        targetPath === path.resolve(path.join(__dirname, 'toolbar.html'))
+        targetPath === path.resolve(path.join(__dirname, 'toolbar.html')) ||
+        targetPath === path.resolve(path.join(__dirname, 'lock.html'))
       );
     }
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
@@ -177,11 +243,29 @@ function openInExternalBrowser(urlString) {
 
 /**
  * Position the WhatsApp WebContentsView below the top navigation bar,
- * or full-bleed when the window or media enters fullscreen.
+ * or show the full-bleed lock overlay when the app is locked.
  */
 function layoutViews() {
   if (!mainWindow || mainWindow.isDestroyed() || !whatsappView) return;
   const { width, height } = mainWindow.getContentBounds();
+  const locked = isAppLocked();
+
+  if (locked) {
+    whatsappView.setVisible(false);
+    whatsappView.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+    if (lockView) {
+      lockView.setVisible(true);
+      lockView.setBounds({ x: 0, y: 0, width, height });
+    }
+    return;
+  }
+
+  if (lockView) {
+    lockView.setVisible(false);
+    lockView.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+  }
+
+  whatsappView.setVisible(true);
   const isFullscreen = mainWindow.isFullScreen() || isHtmlFullscreen;
 
   if (isFullscreen) {
@@ -193,6 +277,23 @@ function layoutViews() {
       width,
       height: Math.max(0, height - TOOLBAR_HEIGHT),
     });
+  }
+}
+
+function updateLockUI() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const mode = getActiveLockMode();
+  layoutViews();
+
+  if (mode) {
+    mainWindow.setTitle('WhatsApp');
+    if (lockView && !lockView.webContents.isDestroyed()) {
+      lockView.webContents.send('lock-mode', { mode });
+      lockView.webContents.focus();
+    }
+  } else if (whatsappView && !whatsappView.webContents.isDestroyed()) {
+    mainWindow.setTitle(whatsappView.webContents.getTitle() || 'WhatsApp');
+    whatsappView.webContents.focus();
   }
 }
 
@@ -227,6 +328,15 @@ function attachKeyboardShortcuts(sourceWebContents, win, targetWebContents) {
       return;
     }
 
+    // Ctrl+Q or Alt+F4: Quit application
+    if ((cmdOrCtrl && !input.alt && keyLower === 'q') || (input.alt && input.key === 'F4')) {
+      event.preventDefault();
+      app.quit();
+      return;
+    }
+
+    if (isAppLocked()) return;
+
     // Alt+Left / Alt+Right: Back / Forward
     if (input.alt && !input.control && !input.meta && !input.shift) {
       if (input.key === 'ArrowLeft') {
@@ -253,13 +363,6 @@ function attachKeyboardShortcuts(sourceWebContents, win, targetWebContents) {
       } else {
         targetWebContents.reload();
       }
-      return;
-    }
-
-    // Ctrl+Q or Alt+F4: Quit application
-    if ((cmdOrCtrl && !input.alt && keyLower === 'q') || (input.alt && input.key === 'F4')) {
-      event.preventDefault();
-      app.quit();
       return;
     }
 
@@ -409,6 +512,18 @@ function createMainWindow() {
   whatsappView.setBackgroundColor('#000000');
   mainWindow.contentView.addChildView(whatsappView);
 
+  // Create the lock overlay view above the main content view.
+  lockView = new WebContentsView({
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  lockView.setBackgroundColor('#0b141a');
+  mainWindow.contentView.addChildView(lockView);
+
   if (savedState.isMaximized) {
     mainWindow.maximize();
   }
@@ -457,6 +572,9 @@ function createMainWindow() {
     saveWindowState(mainWindow, normalBounds);
   });
   mainWindow.on('closed', () => {
+    clearInterval(authCheckTimer);
+    authCheckTimer = null;
+    lockView = null;
     whatsappView = null;
     mainWindow = null;
   });
@@ -476,16 +594,75 @@ function createMainWindow() {
 
   waWebContents.on('page-title-updated', (_event, title) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.setTitle(title || 'WhatsApp');
+      mainWindow.setTitle(isAppLocked() ? 'WhatsApp' : title || 'WhatsApp');
     }
   });
 
-  waWebContents.on('did-navigate', syncNavState);
-  waWebContents.on('did-navigate-in-page', syncNavState);
-  waWebContents.on('did-finish-load', syncNavState);
+  const checkWhatsAppAuthState = async () => {
+    if (isCheckingAuth || !whatsappView) return;
+    const wc = whatsappView.webContents;
+    if (wc.isDestroyed()) return;
+    const currentUrl = wc.getURL();
+    if (!currentUrl || !currentUrl.startsWith('https://web.whatsapp.com')) return;
+
+    isCheckingAuth = true;
+    try {
+      const state = await wc.executeJavaScript(
+        `(() => {
+          const hasChatPane = Boolean(document.querySelector('#pane-side'));
+          const hasLoginKey = Boolean(
+            localStorage.getItem('last-wid-md') || localStorage.getItem('last-wid')
+          );
+          const bodyText = (document.body && document.body.innerText) || '';
+          const isQrScreen =
+            !hasChatPane &&
+            !hasLoginKey &&
+            /scan to log in|log in with phone number|link with phone number/i.test(bodyText);
+          return { hasChatPane, isQrScreen };
+        })()`,
+        true
+      );
+
+      if (state && state.hasChatPane) {
+        if (!lockState.isLoggedIn) {
+          lockState.isLoggedIn = true;
+          saveLockState();
+          updateLockUI();
+        }
+      } else if (state && state.isQrScreen) {
+        if (lockState.isLoggedIn || lockState.passwordHash || isUnlockedThisRun) {
+          lockState = { isLoggedIn: false, passwordHash: null };
+          isUnlockedThisRun = false;
+          saveLockState();
+          updateLockUI();
+        }
+      }
+    } catch {
+      // Ignore transient execution errors during navigation/reload
+    } finally {
+      isCheckingAuth = false;
+    }
+  };
+
+  waWebContents.on('did-navigate', () => {
+    syncNavState();
+    checkWhatsAppAuthState();
+  });
+  waWebContents.on('did-navigate-in-page', () => {
+    syncNavState();
+    checkWhatsAppAuthState();
+  });
+  waWebContents.on('did-finish-load', () => {
+    syncNavState();
+    checkWhatsAppAuthState();
+  });
+
+  clearInterval(authCheckTimer);
+  authCheckTimer = setInterval(checkWhatsAppAuthState, 1200);
 
   attachKeyboardShortcuts(mainWindow.webContents, mainWindow, waWebContents);
   attachKeyboardShortcuts(waWebContents, mainWindow, waWebContents);
+  attachKeyboardShortcuts(lockView.webContents, mainWindow, waWebContents);
   attachNavigationGuards(waWebContents);
 
   // Track last requested main-frame URL and show offline fallback on network failure.
@@ -509,13 +686,76 @@ function createMainWindow() {
   );
 
   mainWindow.loadFile(path.join(__dirname, 'toolbar.html'));
+  lockView.loadFile(path.join(__dirname, 'lock.html'));
   waWebContents.loadURL(WHATSAPP_URL, { userAgent: app.userAgentFallback });
+  updateLockUI();
 }
 
 function isLocalFileSender(event) {
   const senderUrl = event.senderFrame ? event.senderFrame.url : '';
   return senderUrl.startsWith('file://');
 }
+
+function isLocalLockSender(event) {
+  const senderUrl = event.senderFrame ? event.senderFrame.url : '';
+  return (
+    senderUrl.startsWith('file://') &&
+    (senderUrl.endsWith('/lock.html') || senderUrl.endsWith('\\lock.html'))
+  );
+}
+
+ipcMain.handle('lock-get-state', (event) => {
+  if (!isLocalLockSender(event)) return { mode: 'unlock' };
+  return { mode: getActiveLockMode() || 'unlock' };
+});
+
+ipcMain.handle('lock-verify-password', (event, password) => {
+  if (!isLocalLockSender(event)) return { ok: false, error: 'Unauthorized request.' };
+  if (typeof password !== 'string' || !password) {
+    return { ok: false, error: 'Please enter your password.' };
+  }
+  if (!lockState.passwordHash || !verifyPasswordHash(password, lockState.passwordHash)) {
+    return { ok: false, error: 'Incorrect password.' };
+  }
+  isUnlockedThisRun = true;
+  updateLockUI();
+  return { ok: true };
+});
+
+ipcMain.handle('lock-set-password', (event, password) => {
+  if (!isLocalLockSender(event)) return { ok: false, error: 'Unauthorized request.' };
+  if (typeof password !== 'string' || !password) {
+    return { ok: false, error: 'Please enter a password.' };
+  }
+  lockState.passwordHash = hashPassword(password);
+  lockState.isLoggedIn = true;
+  isUnlockedThisRun = true;
+  saveLockState();
+  updateLockUI();
+  return { ok: true };
+});
+
+ipcMain.handle('lock-logout', async (event) => {
+  if (!isLocalLockSender(event)) return { ok: false };
+  try {
+    const waSession = session.fromPartition(SESSION_PARTITION);
+    await waSession.clearStorageData();
+    await waSession.clearCache();
+    await waSession.cookies.flushStore();
+  } catch (err) {
+    console.error('Failed to clear WhatsApp session on logout:', err);
+  }
+
+  lockState = { isLoggedIn: false, passwordHash: null };
+  isUnlockedThisRun = false;
+  saveLockState();
+  updateLockUI();
+
+  if (whatsappView && !whatsappView.webContents.isDestroyed()) {
+    whatsappView.webContents.loadURL(WHATSAPP_URL, { userAgent: app.userAgentFallback });
+  }
+  return { ok: true };
+});
 
 // Toolbar Back / Forward actions
 ipcMain.on('nav-back', (event) => {
@@ -563,6 +803,7 @@ app.on('second-instance', () => {
 if (gotTheLock) {
   app.whenReady().then(() => {
     app.userAgentFallback = getCleanChromeUserAgent();
+    lockState = loadLockState();
     nativeTheme.themeSource = 'dark';
     setupSessionPersistence();
     createMainWindow();

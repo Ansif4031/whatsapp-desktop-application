@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';" />
+  <title>WhatsApp - Locked</title>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background-color: #0b141a;
+      color: #e9edef;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      user-select: none;
+    }
+    .card {
+      max-width: 400px;
+      width: 100%;
+      padding: 36px 28px 30px;
+      border-radius: 16px;
+      background: #111b21;
+      border: 1px solid #222e35;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+    }
+    .icon {
+      width: 60px;
+      height: 60px;
+      margin: 0 auto 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .icon svg {
+      width: 60px;
+      height: 60px;
+    }
+    h1 {
+      font-size: 21px;
+      font-weight: 600;
+      text-align: center;
+      margin-bottom: 8px;
+    }
+    .subtitle {
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: #8696a0;
+      text-align: center;
+      margin-bottom: 22px;
+    }
+    .field {
+      margin-bottom: 14px;
+    }
+    label {
+      display: block;
+      font-size: 12.5px;
+      color: #aebac1;
+      margin-bottom: 6px;
+    }
+    input[type="password"] {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid #2a3942;
+      background-color: #202c33;
+      color: #e9edef;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    input[type="password"]:focus {
+      border-color: #25d366;
+    }
+    .error {
+      min-height: 18px;
+      font-size: 12.5px;
+      color: #f15c6d;
+      margin: 4px 0 14px;
+    }
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    button {
+      appearance: none;
+      border: none;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 11px 20px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, opacity 0.15s ease, transform 0.1s ease;
+    }
+    button:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+    .btn-primary {
+      background-color: #25d366;
+      color: #0b141a;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background-color: #2ee574;
+    }
+    .btn-secondary {
+      background-color: transparent;
+      color: #f15c6d;
+      border: 1px solid #2a3942;
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background-color: rgba(241, 92, 109, 0.08);
+      border-color: rgba(241, 92, 109, 0.45);
+    }
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="icon" aria-hidden="true">
+      <svg viewBox="0 0 512 512">
+        <path fill="#25D366" d="M256 48C141.1 48 48 141.1 48 256c0 41.3 12 79.8 32.8 112.2L52 464l98.6-27.9C182 454.5 217.9 464 256 464c114.9 0 208-93.1 208-208S370.9 48 256 48z"/>
+        <path fill="#FFFFFF" d="M366.8 310.7c-5.9-3-35-17.3-40.4-19.2-5.4-2-9.4-3-13.3 3-3.9 5.9-15.3 19.2-18.8 23.2-3.5 3.9-6.9 4.4-12.8 1.5-5.9-3-25-9.2-47.6-29.4-17.6-15.7-29.5-35.1-32.9-41-3.5-5.9-.4-9.1 2.6-12.1 2.7-2.7 5.9-6.9 8.9-10.4 3-3.5 3.9-5.9 5.9-9.9 2-3.9 1-7.4-.5-10.4-1.5-3-13.3-32.1-18.3-44-4.8-11.6-9.7-10-13.3-10.2-3.4-.2-7.4-.2-11.3-.2s-10.4 1.5-15.8 7.4c-5.4 5.9-20.7 20.2-20.7 49.4s21.2 57.3 24.2 61.2c3 3.9 41.8 63.8 101.2 89.4 14.1 6.1 25.2 9.7 33.8 12.5 14.2 4.5 27.1 3.9 37.3 2.4 11.4-1.7 35-14.3 39.9-28.1 4.9-13.8 4.9-25.6 3.5-28.1-1.5-2.5-5.4-4-11.3-6.9z"/>
+      </svg>
+    </div>
+    <h1 id="heading">Enter password</h1>
+    <p id="subtitle" class="subtitle">Enter your app password to open WhatsApp, or log out to return to the QR login page.</p>
+
+    <form id="lock-form" novalidate>
+      <div class="field">
+        <label id="password-label" for="password-input">Password</label>
+        <input id="password-input" type="password" autocomplete="current-password" autofocus required />
+      </div>
+
+      <div id="confirm-field" class="field hidden">
+        <label for="confirm-input">Confirm password</label>
+        <input id="confirm-input" type="password" autocomplete="new-password" />
+      </div>
+
+      <div id="error-msg" class="error" role="alert"></div>
+
+      <div class="actions">
+        <button id="submit-btn" class="btn-primary" type="submit">Unlock</button>
+        <button id="logout-btn" class="btn-secondary" type="button">Log out</button>
+      </div>
+    </form>
+  </main>
+
+  <script>
+    const heading = document.getElementById('heading');
+    const subtitle = document.getElementById('subtitle');
+    const passwordLabel = document.getElementById('password-label');
+    const passwordInput = document.getElementById('password-input');
+    const confirmField = document.getElementById('confirm-field');
+    const confirmInput = document.getElementById('confirm-input');
+    const errorMsg = document.getElementById('error-msg');
+    const submitBtn = document.getElementById('submit-btn');
+    const logoutBtn = document.getElementById('logout-btn');
+    const form = document.getElementById('lock-form');
+
+    let currentMode = 'unlock';
+    let isBusy = false;
+
+    function setError(message) {
+      errorMsg.textContent = message || '';
+    }
+
+    function setBusy(busy) {
+      isBusy = busy;
+      submitBtn.disabled = busy;
+      logoutBtn.disabled = busy;
+    }
+
+    function applyMode(mode) {
+      currentMode = mode === 'set-password' ? 'set-password' : 'unlock';
+      passwordInput.value = '';
+      confirmInput.value = '';
+      setError('');
+      setBusy(false);
+
+      if (currentMode === 'set-password') {
+        heading.textContent = 'Set app password';
+        subtitle.textContent = 'Create a password to lock WhatsApp whenever you open the app.';
+        passwordLabel.textContent = 'New password';
+        passwordInput.setAttribute('autocomplete', 'new-password');
+        confirmField.classList.remove('hidden');
+        submitBtn.textContent = 'Save Password';
+      } else {
+        heading.textContent = 'Enter password';
+        subtitle.textContent = 'Enter your app password to open WhatsApp, or log out to return to the QR login page.';
+        passwordLabel.textContent = 'Password';
+        passwordInput.setAttribute('autocomplete', 'current-password');
+        confirmField.classList.add('hidden');
+        submitBtn.textContent = 'Unlock';
+      }
+
+      setTimeout(() => passwordInput.focus(), 50);
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (isBusy || !window.whatsappLock) return;
+
+      const password = passwordInput.value;
+      if (!password) {
+        setError('Please enter a password.');
+        passwordInput.focus();
+        return;
+      }
+
+      if (currentMode === 'set-password') {
+        if (password !== confirmInput.value) {
+          setError('Passwords do not match.');
+          confirmInput.focus();
+          return;
+        }
+
+        setBusy(true);
+        setError('');
+        const res = await window.whatsappLock.setPassword(password);
+        if (!res || !res.ok) {
+          setBusy(false);
+          setError((res && res.error) || 'Failed to save password.');
+        }
+      } else {
+        setBusy(true);
+        setError('');
+        const res = await window.whatsappLock.verifyPassword(password);
+        if (!res || !res.ok) {
+          setBusy(false);
+          setError((res && res.error) || 'Incorrect password.');
+          passwordInput.select();
+          passwordInput.focus();
+        }
+      }
+    });
+
+    logoutBtn.addEventListener('click', async () => {
+      if (isBusy || !window.whatsappLock) return;
+      setBusy(true);
+      setError('');
+      await window.whatsappLock.logout();
+    });
+
+    if (window.whatsappLock) {
+      window.whatsappLock.onLockMode((state) => {
+        if (state && state.mode) {
+          applyMode(state.mode);
+        }
+      });
+      window.whatsappLock.getLockState().then((state) => {
+        applyMode(state && state.mode ? state.mode : 'unlock');
+      });
+    }
+  </script>
+</body>
+</html>

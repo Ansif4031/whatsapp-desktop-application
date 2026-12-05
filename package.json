@@ -33,6 +33,7 @@
       "preload.js",
       "toolbar.html",
       "offline.html",
+      "lock.html",
       "assets/**/*",
       "package.json"
     ],

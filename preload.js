@@ -5,7 +5,7 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-// Only expose local UI bridges to our own file:// pages (toolbar.html and offline.html).
+// Only expose local UI bridges to our own file:// pages (toolbar.html, offline.html, lock.html).
 // WhatsApp web pages do not receive any extra globals.
 if (window.location.protocol === 'file:') {
   const pathname = window.location.pathname || '';
@@ -24,6 +24,19 @@ if (window.location.protocol === 'file:') {
       onNavState: (callback) => {
         if (typeof callback !== 'function') return;
         ipcRenderer.on('nav-state', (_event, state) => callback(state));
+      },
+    });
+  }
+
+  if (pathname.endsWith('/lock.html') || pathname.endsWith('\\lock.html')) {
+    contextBridge.exposeInMainWorld('whatsappLock', {
+      getLockState: () => ipcRenderer.invoke('lock-get-state'),
+      verifyPassword: (password) => ipcRenderer.invoke('lock-verify-password', password),
+      setPassword: (password) => ipcRenderer.invoke('lock-set-password', password),
+      logout: () => ipcRenderer.invoke('lock-logout'),
+      onLockMode: (callback) => {
+        if (typeof callback !== 'function') return;
+        ipcRenderer.on('lock-mode', (_event, state) => callback(state));
       },
     });
   }
