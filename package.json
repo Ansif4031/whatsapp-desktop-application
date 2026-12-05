@@ -1,0 +1,64 @@
+{
+  "name": "whatsapp-desktop",
+  "productName": "WhatsApp",
+  "version": "1.0.0",
+  "description": "Standalone desktop application for WhatsApp Web built with Electron",
+  "homepage": "https://web.whatsapp.com",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder && node scripts/create-desktop.js",
+    "build:linux": "electron-builder --linux && node scripts/create-desktop.js",
+    "build:win": "electron-builder --win"
+  },
+  "keywords": [
+    "whatsapp",
+    "electron",
+    "desktop"
+  ],
+  "author": "WhatsApp Desktop",
+  "license": "ISC",
+  "devDependencies": {
+    "electron": "^35.7.5",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.whatsapp.desktop",
+    "productName": "WhatsApp",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "toolbar.html",
+      "offline.html",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "assets/icon.png",
+      "category": "Network;InstantMessaging;",
+      "maintainer": "WhatsApp Desktop <noreply@example.com>"
+    }
+  }
+}
